@@ -50,10 +50,17 @@ def insert_expense(amount_paise: int, category: str, date: str, description: str
         conn.close()
 
 
-def list_expenses() -> list[dict]:
+def list_expenses(month: str | None = None) -> list[dict]:
+    """All expenses, or only those in month (YYYY-MM) when given."""
     conn = connect()
     try:
-        rows = conn.execute("SELECT * FROM expenses ORDER BY date DESC, id DESC").fetchall()
+        if month is None:
+            rows = conn.execute("SELECT * FROM expenses ORDER BY date DESC, id DESC").fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM expenses WHERE substr(date, 1, 7) = ? ORDER BY date DESC, id DESC",
+                (month,),
+            ).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
@@ -69,13 +76,23 @@ def delete_expense(expense_id: int) -> bool:
         conn.close()
 
 
-def category_totals() -> list[dict]:
-    """Totals for all five categories, 0 for those with no expenses."""
+def category_totals(month: str | None = None) -> list[dict]:
+    """Totals for all five categories, 0 for those with no expenses.
+
+    Limited to month (YYYY-MM) when given.
+    """
     conn = connect()
     try:
-        rows = conn.execute(
-            "SELECT category, SUM(amount_paise) AS total FROM expenses GROUP BY category"
-        ).fetchall()
+        if month is None:
+            rows = conn.execute(
+                "SELECT category, SUM(amount_paise) AS total FROM expenses GROUP BY category"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT category, SUM(amount_paise) AS total FROM expenses "
+                "WHERE substr(date, 1, 7) = ? GROUP BY category",
+                (month,),
+            ).fetchall()
         sums = {r["category"]: r["total"] for r in rows}
         return [{"category": c, "total_paise": sums.get(c, 0)} for c in CATEGORIES]
     finally:

@@ -19,6 +19,8 @@
   .totals div { border: 1px solid #ddd; border-radius: 6px; padding: .5rem; }
   .totals strong { display: block; }
   .empty { color: #777; }
+  .filter { display: flex; gap: 1rem; align-items: center; margin-bottom: .5rem; }
+  .filter label { display: flex; flex-direction: row; align-items: center; gap: .4rem; font-size: .85rem; }
 </style>
 </head>
 <body>
@@ -44,13 +46,18 @@
 </form>
 <div id="error" role="alert"></div>
 
+<div class="filter">
+  <label>Month <input id="month" type="month"></label>
+  <label><input id="all-months" type="checkbox"> All months</label>
+</div>
+
 <h2>Expenses</h2>
 <table>
   <thead><tr><th>Date</th><th>Category</th><th>Description</th><th class="amt">Amount</th><th></th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
 
-<h2>Totals by category</h2>
+<h2 id="totals-heading">Totals by category</h2>
 <div class="totals" id="totals"></div>
 
 <script>
@@ -81,11 +88,26 @@ function errorText(body) {
   return (body && body.detail) || "Something went wrong";
 }
 
+// The month to filter by (YYYY-MM), or "" for all months.
+function selectedMonth() {
+  return $("all-months").checked ? "" : $("month").value;
+}
+
+function monthLabel(month) {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+}
+
 async function load() {
+  const month = selectedMonth();
+  const query = month ? `?month=${encodeURIComponent(month)}` : "";
   const [expenses, totals] = await Promise.all([
-    fetch("/expenses").then((r) => r.json()),
-    fetch("/expenses/totals").then((r) => r.json()),
+    fetch(`/expenses${query}`).then((r) => r.json()),
+    fetch(`/expenses/totals${query}`).then((r) => r.json()),
   ]);
+
+  $("totals-heading").textContent =
+    "Totals by category: " + (month ? monthLabel(month) : "all months");
 
   const rows = $("rows");
   rows.replaceChildren();
@@ -94,7 +116,7 @@ async function load() {
     const td = tr.insertCell();
     td.colSpan = 5;
     td.className = "empty";
-    td.textContent = "No expenses yet.";
+    td.textContent = month ? "No expenses in this month." : "No expenses yet.";
   }
   for (const e of expenses) {
     const tr = rows.insertRow();
@@ -144,6 +166,13 @@ $("form").addEventListener("submit", async (ev) => {
 });
 
 $("date").value = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+$("month").value = $("date").value.slice(0, 7); // default filter: the current month
+
+$("month").addEventListener("change", load);
+$("all-months").addEventListener("change", () => {
+  $("month").disabled = $("all-months").checked;
+  load();
+});
 load();
 </script>
 </body>

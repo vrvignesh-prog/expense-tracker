@@ -126,3 +126,55 @@ def test_description_of_200_characters_is_accepted(client):
 
 def test_description_of_201_characters_is_rejected(client):
     assert client.post("/expenses", json=make(description="a" * 201)).status_code == 422
+
+
+def _totals(client, **params):
+    r = client.get("/expenses/totals", params=params)
+    assert r.status_code == 200
+    return {t["category"]: t["total_paise"] for t in r.json()}
+
+
+def test_list_filtered_by_month(client):
+    client.post("/expenses", json=make(date="2026-11-30"))
+    dec = client.post("/expenses", json=make(date="2026-12-01")).json()["id"]
+    client.post("/expenses", json=make(date="2027-01-01"))
+    r = client.get("/expenses", params={"month": "2026-12"})
+    assert r.status_code == 200
+    assert [e["id"] for e in r.json()] == [dec]
+
+
+def test_list_month_with_no_expenses_is_empty(client):
+    client.post("/expenses", json=make(date="2026-12-15"))
+    r = client.get("/expenses", params={"month": "2026-10"})
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_totals_filtered_by_month(client):
+    client.post("/expenses", json=make(amount_paise=1000, category="Food", date="2026-11-10"))
+    client.post("/expenses", json=make(amount_paise=2500, category="Food", date="2026-12-05"))
+    client.post("/expenses", json=make(amount_paise=4000, category="Travel", date="2026-12-20"))
+    assert _totals(client, month="2026-12") == {
+        "Food": 2500, "Travel": 4000, "Bills": 0, "Shopping": 0, "Other": 0,
+    }
+
+
+def test_totals_month_with_no_expenses_are_all_zero(client):
+    client.post("/expenses", json=make(date="2026-12-15"))
+    r = client.get("/expenses/totals", params={"month": "2026-10"})
+    assert r.status_code == 200
+    assert [t["category"] for t in r.json()] == ["Food", "Travel", "Bills", "Shopping", "Other"]
+    assert all(t["total_paise"] == 0 for t in r.json())
+
+
+def test_no_month_returns_all_months(client):
+    client.post("/expenses", json=make(amount_paise=1000, date="2026-11-10"))
+    client.post("/expenses", json=make(amount_paise=2000, date="2026-12-10"))
+    assert len(client.get("/expenses").json()) == 2
+    assert _totals(client)["Food"] == 3000
+
+
+@pytest.mark.parametrize("bad", ["2026-13", "2026-00", "2026-1", "12-2026", "2026-12-01", "abc", ""])
+@pytest.mark.parametrize("path", ["/expenses", "/expenses/totals"])
+def test_rejects_invalid_month(client, path, bad):
+    assert client.get(path, params={"month": bad}).status_code == 422
