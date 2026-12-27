@@ -13,12 +13,14 @@ class Category(str, Enum):
     Other = "Other"
 
 
+MAX_AMOUNT_PAISE = 1_000_000_000  # 1 crore rupees
+
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATE_ERROR = "date must be a valid date in YYYY-MM-DD format"
 
 
 class ExpenseIn(BaseModel):
-    amount_paise: StrictInt = Field(gt=0)
+    amount_paise: StrictInt = Field(gt=0, le=MAX_AMOUNT_PAISE)
     category: Category
     date: str
     description: str = Field(default="", max_length=200)

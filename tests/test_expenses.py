@@ -96,3 +96,33 @@ def test_strict_table_rejects_decimal_inserted_directly(client):
             )
     finally:
         conn.close()
+
+
+def test_accepts_maximum_amount(client):
+    r = client.post("/expenses", json=make(amount_paise=1_000_000_000))
+    assert r.status_code == 201
+    assert r.json()["amount_paise"] == 1_000_000_000
+
+
+@pytest.mark.parametrize("amount", [1_000_000_001, 2**63, 10**30])
+def test_rejects_amount_above_maximum(client, amount):
+    r = client.post("/expenses", json=make(amount_paise=amount))
+    assert r.status_code == 422
+    assert "1000000000" in r.text
+
+
+def test_totals_still_work_after_rejected_huge_amount(client):
+    client.post("/expenses", json=make(amount_paise=10**30))
+    client.post("/expenses", json=make(amount_paise=500, category="Bills"))
+    totals = {t["category"]: t["total_paise"] for t in client.get("/expenses/totals").json()}
+    assert totals["Bills"] == 500
+
+
+def test_description_of_200_characters_is_accepted(client):
+    r = client.post("/expenses", json=make(description="a" * 200))
+    assert r.status_code == 201
+    assert len(r.json()["description"]) == 200
+
+
+def test_description_of_201_characters_is_rejected(client):
+    assert client.post("/expenses", json=make(description="a" * 201)).status_code == 422
