@@ -1,4 +1,5 @@
 """All SQLite access lives here. No other module imports sqlite3."""
+
 import os
 import sqlite3
 
