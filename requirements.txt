@@ -2,3 +2,5 @@ fastapi
 uvicorn
 pytest
 httpx
+ruff
+mcp[skills]>=2.4
