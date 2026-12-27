@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "expenses": {
+      "type": "stdio",
+      "command": ".venv/bin/python",
+      "args": ["-m", "mcp_server.server"],
+      "env": { "EXPENSES_DB": "demo.db" }
+    }
+  }
+}

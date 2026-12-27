@@ -3,7 +3,9 @@
     "allow": [
       "Bash(.venv/bin/python -m pytest *)",
       "Bash(git status *)",
-      "Bash(git diff *)"
+      "Bash(git diff *)",
+      "mcp__expenses__list_expenses",
+      "mcp__expenses__category_totals"
     ],
     "ask": [
       "Bash(git push *)"
