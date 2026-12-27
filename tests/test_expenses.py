@@ -1,0 +1,128 @@
+import sqlite3
+
+import pytest
+
+from app import db
+from tests.conftest import make
+
+
+def test_index_serves_html(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
+
+
+def test_create_expense(client):
+    r = client.post("/expenses", json=make())
+    assert r.status_code == 201
+    body = r.json()
+    assert body["id"] >= 1
+    assert body["amount_paise"] == 10000
+    assert body["category"] == "Food"
+
+
+@pytest.mark.parametrize("amount", [0, -1, -5000])
+def test_rejects_zero_or_negative_amount(client, amount):
+    assert client.post("/expenses", json=make(amount_paise=amount)).status_code == 422
+
+
+@pytest.mark.parametrize("amount", [12.5, 100.01, "12.5"])
+def test_rejects_decimal_paise(client, amount):
+    assert client.post("/expenses", json=make(amount_paise=amount)).status_code == 422
+
+
+@pytest.mark.parametrize("bad", ["2026-02-30", "2026-13-45", "27/12/2026", "", "2026-1-5"])
+def test_rejects_invalid_date_with_clear_message(client, bad):
+    r = client.post("/expenses", json=make(date=bad))
+    assert r.status_code == 422
+    assert "date must be a valid date in YYYY-MM-DD format" in r.text
+
+
+@pytest.mark.parametrize("bad", ["Games", "food", ""])
+def test_rejects_unknown_category(client, bad):
+    assert client.post("/expenses", json=make(category=bad)).status_code == 422
+
+
+def test_list_empty(client):
+    r = client.get("/expenses")
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_list_newest_first(client):
+    a = client.post("/expenses", json=make(date="2026-12-01")).json()["id"]
+    b = client.post("/expenses", json=make(date="2026-12-20")).json()["id"]
+    c = client.post("/expenses", json=make(date="2026-12-20")).json()["id"]
+    ids = [e["id"] for e in client.get("/expenses").json()]
+    assert ids == [c, b, a]
+
+
+def test_delete_expense(client):
+    eid = client.post("/expenses", json=make()).json()["id"]
+    assert client.delete(f"/expenses/{eid}").status_code == 204
+    assert client.get("/expenses").json() == []
+
+
+def test_delete_missing_returns_404(client):
+    assert client.delete("/expenses/999").status_code == 404
+
+
+def test_totals_per_category(client):
+    client.post("/expenses", json=make(amount_paise=10000, category="Food"))
+    client.post("/expenses", json=make(amount_paise=5050, category="Food"))
+    client.post("/expenses", json=make(amount_paise=20000, category="Travel"))
+    totals = {t["category"]: t["total_paise"] for t in client.get("/expenses/totals").json()}
+    assert totals == {"Food": 15050, "Travel": 20000, "Bills": 0, "Shopping": 0, "Other": 0}
+
+
+def test_totals_empty_shows_all_categories_as_zero(client):
+    totals = client.get("/expenses/totals").json()
+    assert [t["category"] for t in totals] == ["Food", "Travel", "Bills", "Shopping", "Other"]
+    assert all(t["total_paise"] == 0 for t in totals)
+
+
+def test_amount_round_trips_as_exact_integer(client):
+    client.post("/expenses", json=make(amount_paise=12345))
+    amount = client.get("/expenses").json()[0]["amount_paise"]
+    assert amount == 12345 and isinstance(amount, int)
+
+
+def test_strict_table_rejects_decimal_inserted_directly(client):
+    conn = db.connect()
+    try:
+        with pytest.raises(sqlite3.Error):
+            conn.execute(
+                "INSERT INTO expenses (amount_paise, category, date) VALUES (12.5, 'Food', '2026-12-27')"
+            )
+    finally:
+        conn.close()
+
+
+def test_accepts_maximum_amount(client):
+    r = client.post("/expenses", json=make(amount_paise=1_000_000_000))
+    assert r.status_code == 201
+    assert r.json()["amount_paise"] == 1_000_000_000
+
+
+@pytest.mark.parametrize("amount", [1_000_000_001, 2**63, 10**30])
+def test_rejects_amount_above_maximum(client, amount):
+    r = client.post("/expenses", json=make(amount_paise=amount))
+    assert r.status_code == 422
+    assert "1000000000" in r.text
+
+
+def test_totals_still_work_after_rejected_huge_amount(client):
+    client.post("/expenses", json=make(amount_paise=10**30))
+    client.post("/expenses", json=make(amount_paise=500, category="Bills"))
+    totals = {t["category"]: t["total_paise"] for t in client.get("/expenses/totals").json()}
+    assert totals["Bills"] == 500
+
+
+def test_description_of_200_characters_is_accepted(client):
+    r = client.post("/expenses", json=make(description="a" * 200))
+    assert r.status_code == 201
+    assert len(r.json()["description"]) == 200
+
+
+def test_description_of_201_characters_is_rejected(client):
+    assert client.post("/expenses", json=make(description="a" * 201)).status_code == 422

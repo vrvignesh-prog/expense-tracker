@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense tracker</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; }
+  form { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; margin-bottom: 1rem; }
+  form label { display: flex; flex-direction: column; font-size: .85rem; gap: .2rem; }
+  form .wide { grid-column: span 2; }
+  input, select, button { font: inherit; padding: .4rem; }
+  #error { color: #b00020; min-height: 1.2rem; margin-bottom: 1rem; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 1.5rem; }
+  th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; }
+  td.amt, th.amt { text-align: right; }
+  .totals { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; }
+  .totals div { border: 1px solid #ddd; border-radius: 6px; padding: .5rem; }
+  .totals strong { display: block; }
+  .empty { color: #777; }
+</style>
+</head>
+<body>
+<h1>Expense tracker</h1>
+
+<form id="form">
+  <label>Amount (₹)
+    <input id="amount" type="text" inputmode="decimal" placeholder="125.50" required>
+  </label>
+  <label>Category
+    <select id="category">
+      <option>Food</option><option>Travel</option><option>Bills</option>
+      <option>Shopping</option><option>Other</option>
+    </select>
+  </label>
+  <label>Date
+    <input id="date" type="date" required>
+  </label>
+  <label>Description
+    <input id="description" type="text" maxlength="200">
+  </label>
+  <button class="wide" type="submit">Add expense</button>
+</form>
+<div id="error" role="alert"></div>
+
+<h2>Expenses</h2>
+<table>
+  <thead><tr><th>Date</th><th>Category</th><th>Description</th><th class="amt">Amount</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<h2>Totals by category</h2>
+<div class="totals" id="totals"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+// Money is integer paise everywhere except the display.
+function formatRupees(paise) {
+  const sign = paise < 0 ? "-" : "";
+  const abs = Math.abs(paise);
+  const rupees = Math.floor(abs / 100).toLocaleString("en-IN");
+  const rem = String(abs % 100).padStart(2, "0");
+  return `${sign}₹${rupees}.${rem}`;
+}
+
+// Parse "125.50" to 12550 using string math, so no float rounding creeps in.
+function rupeesToPaise(text) {
+  const m = /^\s*(\d+)(?:\.(\d{1,2}))?\s*$/.exec(text);
+  if (!m) return null;
+  return parseInt(m[1], 10) * 100 + parseInt((m[2] || "").padEnd(2, "0") || "0", 10);
+}
+
+function showError(msg) { $("error").textContent = msg || ""; }
+
+function errorText(body) {
+  if (body && Array.isArray(body.detail)) {
+    return body.detail.map((d) => (d.msg || "").replace(/^Value error, /, "")).join("; ");
+  }
+  return (body && body.detail) || "Something went wrong";
+}
+
+async function load() {
+  const [expenses, totals] = await Promise.all([
+    fetch("/expenses").then((r) => r.json()),
+    fetch("/expenses/totals").then((r) => r.json()),
+  ]);
+
+  const rows = $("rows");
+  rows.replaceChildren();
+  if (expenses.length === 0) {
+    const tr = rows.insertRow();
+    const td = tr.insertCell();
+    td.colSpan = 5;
+    td.className = "empty";
+    td.textContent = "No expenses yet.";
+  }
+  for (const e of expenses) {
+    const tr = rows.insertRow();
+    tr.insertCell().textContent = e.date;
+    tr.insertCell().textContent = e.category;
+    tr.insertCell().textContent = e.description;
+    const amt = tr.insertCell();
+    amt.className = "amt";
+    amt.textContent = formatRupees(e.amount_paise);
+    const del = document.createElement("button");
+    del.textContent = "Delete";
+    del.onclick = async () => { await fetch(`/expenses/${e.id}`, { method: "DELETE" }); load(); };
+    tr.insertCell().appendChild(del);
+  }
+
+  const box = $("totals");
+  box.replaceChildren();
+  for (const t of totals) {
+    const d = document.createElement("div");
+    d.append(t.category);
+    const s = document.createElement("strong");
+    s.textContent = formatRupees(t.total_paise);
+    d.appendChild(s);
+    box.appendChild(d);
+  }
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  showError("");
+  const paise = rupeesToPaise($("amount").value);
+  if (paise === null) { showError("Enter the amount in rupees, with up to 2 decimals."); return; }
+  const res = await fetch("/expenses", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      amount_paise: paise,
+      category: $("category").value,
+      date: $("date").value,
+      description: $("description").value,
+    }),
+  });
+  if (!res.ok) { showError(errorText(await res.json().catch(() => null))); return; }
+  $("amount").value = "";
+  $("description").value = "";
+  load();
+});
+
+$("date").value = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+load();
+</script>
+</body>
+</html>
