@@ -1,0 +1,48 @@
+import re
+from datetime import date as date_cls
+from enum import Enum
+
+from pydantic import BaseModel, Field, StrictInt, field_validator
+
+
+class Category(str, Enum):
+    Food = "Food"
+    Travel = "Travel"
+    Bills = "Bills"
+    Shopping = "Shopping"
+    Other = "Other"
+
+
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATE_ERROR = "date must be a valid date in YYYY-MM-DD format"
+
+
+class ExpenseIn(BaseModel):
+    amount_paise: StrictInt = Field(gt=0)
+    category: Category
+    date: str
+    description: str = Field(default="", max_length=200)
+
+    @field_validator("date")
+    @classmethod
+    def validate_date(cls, v: str) -> str:
+        if not DATE_RE.match(v):
+            raise ValueError(DATE_ERROR)
+        try:
+            date_cls.fromisoformat(v)
+        except ValueError:
+            raise ValueError(DATE_ERROR)
+        return v
+
+
+class ExpenseOut(BaseModel):
+    id: int
+    amount_paise: int
+    category: Category
+    date: str
+    description: str
+
+
+class CategoryTotal(BaseModel):
+    category: Category
+    total_paise: int
