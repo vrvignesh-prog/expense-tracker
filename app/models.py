@@ -18,6 +18,8 @@ MAX_AMOUNT_PAISE = 1_000_000_000  # 1 crore rupees
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATE_ERROR = "date must be a valid date in YYYY-MM-DD format"
 
+MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+
 
 class ExpenseIn(BaseModel):
     amount_paise: StrictInt = Field(gt=0, le=MAX_AMOUNT_PAISE)

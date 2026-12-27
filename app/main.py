@@ -1,11 +1,11 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 
 from . import db
-from .models import CategoryTotal, ExpenseIn, ExpenseOut
+from .models import MONTH_PATTERN, CategoryTotal, ExpenseIn, ExpenseOut
 
 STATIC = Path(__file__).parent / "static"
 
@@ -32,14 +32,14 @@ def create_expense(expense: ExpenseIn):
 
 
 @app.get("/expenses", response_model=list[ExpenseOut])
-def get_expenses():
-    return db.list_expenses()
+def get_expenses(month: str | None = Query(None, pattern=MONTH_PATTERN)):
+    return db.list_expenses(month)
 
 
 # Declared before /expenses/{id} so "totals" is not parsed as an id.
 @app.get("/expenses/totals", response_model=list[CategoryTotal])
-def get_totals():
-    return db.category_totals()
+def get_totals(month: str | None = Query(None, pattern=MONTH_PATTERN)):
+    return db.category_totals(month)
 
 
 @app.delete("/expenses/{expense_id}", status_code=204)
