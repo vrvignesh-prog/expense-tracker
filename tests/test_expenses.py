@@ -209,13 +209,22 @@ def test_edit_missing_expense_returns_404(client):
     assert r.status_code == 404
 
 
-def test_edit_oversized_id_returns_422(client):
-    r = client.put("/expenses/99999999999999999999", json=make())
-    assert r.status_code == 422
+MAX_ID = 2**63 - 1  # largest id SQLite can store
 
 
-def test_delete_oversized_id_returns_422(client):
-    assert client.delete("/expenses/99999999999999999999").status_code == 422
+@pytest.mark.parametrize("bad_id", [0, -1, MAX_ID + 1, 99999999999999999999])
+def test_edit_out_of_range_id_returns_422(client, bad_id):
+    assert client.put(f"/expenses/{bad_id}", json=make()).status_code == 422
+
+
+@pytest.mark.parametrize("bad_id", [0, -1, MAX_ID + 1, 99999999999999999999])
+def test_delete_out_of_range_id_returns_422(client, bad_id):
+    assert client.delete(f"/expenses/{bad_id}").status_code == 422
+
+
+def test_edit_and_delete_largest_valid_id_return_404_not_500(client):
+    assert client.put(f"/expenses/{MAX_ID}", json=make()).status_code == 404
+    assert client.delete(f"/expenses/{MAX_ID}").status_code == 404
 
 
 def test_edit_missing_expense_with_invalid_body_returns_422(client):
