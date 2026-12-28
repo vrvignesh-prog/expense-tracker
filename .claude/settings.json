@@ -5,7 +5,10 @@
       "Bash(git status *)",
       "Bash(git diff *)",
       "mcp__expenses__list_expenses",
-      "mcp__expenses__category_totals"
+      "mcp__expenses__category_totals",
+      "Bash(gh pr view *)",
+      "Bash(gh pr diff *)",
+      "Bash(git log *)"
     ],
     "ask": [
       "Bash(git push *)"
@@ -51,6 +54,11 @@
           }
         ]
       }
+    ]
+  },
+  "worktree": {
+    "symlinkDirectories": [
+      ".venv"
     ]
   }
 }

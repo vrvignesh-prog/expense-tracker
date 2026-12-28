@@ -1,7 +1,9 @@
+import asyncio
+
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from mcp_server.server import category_totals, list_expenses
+from mcp_server.server import category_totals, list_expenses, server
 from tests.conftest import make
 
 
@@ -70,3 +72,16 @@ def test_category_totals_empty_month_is_all_zero(client):
 def test_category_totals_rejects_invalid_month(client, bad):
     with pytest.raises(ToolError, match="YYYY-MM"):
         category_totals(bad)
+
+
+@pytest.mark.parametrize("bad", ["２０２６-12", "٢٠٢٦-12"])
+def test_month_rejects_non_ascii_digits(client, bad):
+    with pytest.raises(ToolError, match="YYYY-MM"):
+        list_expenses(bad)
+    with pytest.raises(ToolError, match="YYYY-MM"):
+        category_totals(bad)
+
+
+def test_server_exposes_only_read_only_tools():
+    tools = asyncio.run(server.list_tools())
+    assert {t.name for t in tools} == {"list_expenses", "category_totals"}

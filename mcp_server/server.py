@@ -17,7 +17,7 @@ server = MCPServer(
 
 
 def check_month(month: str | None) -> None:
-    if month is not None and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+    if month is not None and not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month):
         raise ToolError("month must use the format YYYY-MM, for example 2026-12")
 
 
