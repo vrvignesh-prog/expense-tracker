@@ -1,6 +1,5 @@
 """Read-only MCP server for the expense tracker."""
 
-import re
 from pathlib import Path
 
 from mcp.extensions.skills.server import Skills
@@ -8,6 +7,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from app import db
+from app.models import check_month
 
 server = MCPServer(
     "expenses",
@@ -16,23 +16,23 @@ server = MCPServer(
 )
 
 
-def check_month(month: str | None) -> None:
-    if month is not None and not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month):
-        raise ToolError("month must use the format YYYY-MM, for example 2026-12")
+def validated_month(month: str | None) -> str | None:
+    try:
+        return check_month(month)
+    except ValueError as e:
+        raise ToolError(str(e)) from e
 
 
 @server.tool()
 def list_expenses(month: str | None = None) -> list[dict]:
     """List expenses, newest first. Optional month in YYYY-MM format."""
-    check_month(month)
-    return db.list_expenses(month)
+    return db.list_expenses(validated_month(month))
 
 
 @server.tool()
 def category_totals(month: str | None = None) -> list[dict]:
     """Total in paise for each category. Optional month in YYYY-MM format."""
-    check_month(month)
-    return db.category_totals(month)
+    return db.category_totals(validated_month(month))
 
 
 if __name__ == "__main__":

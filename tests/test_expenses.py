@@ -3,6 +3,7 @@ import sqlite3
 import pytest
 
 from app import db
+from app.models import MONTH_ERROR
 from tests.conftest import make
 
 
@@ -184,6 +185,13 @@ def test_no_month_returns_all_months(client):
 @pytest.mark.parametrize("path", ["/expenses", "/expenses/totals"])
 def test_rejects_invalid_month(client, path, bad):
     assert client.get(path, params={"month": bad}).status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/expenses", "/expenses/totals", "/expenses/export"])
+def test_invalid_month_error_is_clear(client, path):
+    r = client.get(path, params={"month": "2026-13"})
+    assert r.status_code == 422
+    assert r.json()["detail"] == MONTH_ERROR
 
 
 def test_edit_expense_replaces_all_fields(client):

@@ -18,7 +18,15 @@ MAX_AMOUNT_PAISE = 1_000_000_000  # 1 crore rupees
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATE_ERROR = "date must be a valid date in YYYY-MM-DD format"
 
-MONTH_PATTERN = r"^[0-9]{4}-(0[1-9]|1[0-2])$"  # [0-9]: \d would accept non-ASCII digits
+MONTH_RE = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")  # [0-9]: \d would accept non-ASCII digits
+MONTH_ERROR = "month must be in YYYY-MM format (01-12), for example 2026-12"
+
+
+def check_month(month: str | None) -> str | None:
+    """Shared month check for the API and the MCP server. Raises ValueError."""
+    if month is not None and not MONTH_RE.fullmatch(month):
+        raise ValueError(MONTH_ERROR)
+    return month
 
 
 class ExpenseIn(BaseModel):
