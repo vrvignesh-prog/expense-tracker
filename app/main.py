@@ -4,17 +4,27 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 
 from . import db
-from .models import MONTH_PATTERN, CategoryTotal, ExpenseIn, ExpenseOut
+from .models import CategoryTotal, ExpenseIn, ExpenseOut, check_month
 
 STATIC = Path(__file__).parent / "static"
 
 # SQLite integers are signed 64-bit; larger ids would raise OverflowError.
 ExpenseId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]
+
+
+def month_param(month: str | None = None) -> str | None:
+    try:
+        return check_month(month)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+MonthQuery = Annotated[str | None, Depends(month_param)]
 
 
 @asynccontextmanager
@@ -39,13 +49,13 @@ def create_expense(expense: ExpenseIn):
 
 
 @app.get("/expenses", response_model=list[ExpenseOut])
-def get_expenses(month: str | None = Query(None, pattern=MONTH_PATTERN)):
+def get_expenses(month: MonthQuery):
     return db.list_expenses(month)
 
 
 # Declared before /expenses/{id} so "totals" is not parsed as an id.
 @app.get("/expenses/totals", response_model=list[CategoryTotal])
-def get_totals(month: str | None = Query(None, pattern=MONTH_PATTERN)):
+def get_totals(month: MonthQuery):
     return db.category_totals(month)
 
 
@@ -72,7 +82,7 @@ def csv_safe(text: str) -> str:
 
 
 @app.get("/expenses/export")
-def export_expenses(month: str | None = Query(None, pattern=MONTH_PATTERN)):
+def export_expenses(month: MonthQuery):
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\r\n")
     writer.writerow(["date", "category", "amount", "description"])

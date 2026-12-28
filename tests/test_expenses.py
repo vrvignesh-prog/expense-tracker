@@ -186,6 +186,15 @@ def test_rejects_invalid_month(client, path, bad):
     assert client.get(path, params={"month": bad}).status_code == 422
 
 
+@pytest.mark.parametrize("path", ["/expenses", "/expenses/totals", "/expenses/export"])
+def test_invalid_month_error_is_clear(client, path):
+    r = client.get(path, params={"month": "2026-13"})
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert "YYYY-MM" in str(detail)
+    assert "[0-9]" not in str(detail)  # no raw regex
+
+
 def test_edit_expense_replaces_all_fields(client):
     created = client.post("/expenses", json=make()).json()
     new = make(amount_paise=2550, category="Travel", date="2026-11-02", description="cab")
