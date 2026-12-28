@@ -184,3 +184,49 @@ def test_no_month_returns_all_months(client):
 @pytest.mark.parametrize("path", ["/expenses", "/expenses/totals"])
 def test_rejects_invalid_month(client, path, bad):
     assert client.get(path, params={"month": bad}).status_code == 422
+
+
+def test_edit_expense_replaces_all_fields(client):
+    created = client.post("/expenses", json=make()).json()
+    new = make(amount_paise=2550, category="Travel", date="2026-11-02", description="cab")
+    r = client.put(f"/expenses/{created['id']}", json=new)
+    assert r.status_code == 200
+    assert r.json() == {"id": created["id"], **new}
+    assert client.get("/expenses").json() == [r.json()]
+
+
+def test_edit_leaves_other_expenses_alone(client):
+    a = client.post("/expenses", json=make(description="a")).json()
+    b = client.post("/expenses", json=make(description="b")).json()
+    client.put(f"/expenses/{a['id']}", json=make(description="changed"))
+    by_id = {e["id"]: e for e in client.get("/expenses").json()}
+    assert by_id[b["id"]]["description"] == "b"
+    assert by_id[a["id"]]["description"] == "changed"
+
+
+def test_edit_missing_expense_returns_404(client):
+    r = client.put("/expenses/999", json=make())
+    assert r.status_code == 404
+
+
+def test_edit_missing_expense_with_invalid_body_returns_422(client):
+    assert client.put("/expenses/999", json=make(amount_paise=0)).status_code == 422
+
+
+@pytest.mark.parametrize("amount", [0, -1, 12.5, "12.5"])
+def test_edit_rejects_bad_amount(client, amount):
+    eid = client.post("/expenses", json=make()).json()["id"]
+    assert client.put(f"/expenses/{eid}", json=make(amount_paise=amount)).status_code == 422
+
+
+def test_edit_rejects_invalid_date_with_clear_message(client):
+    eid = client.post("/expenses", json=make()).json()["id"]
+    r = client.put(f"/expenses/{eid}", json=make(date="2026-02-30"))
+    assert r.status_code == 422
+    assert "date must be a valid date in YYYY-MM-DD format" in r.text
+
+
+def test_edit_rejects_unknown_category_and_keeps_original(client):
+    created = client.post("/expenses", json=make()).json()
+    assert client.put(f"/expenses/{created['id']}", json=make(category="Games")).status_code == 422
+    assert client.get("/expenses").json() == [created]

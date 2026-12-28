@@ -42,6 +42,20 @@ def get_totals(month: str | None = Query(None, pattern=MONTH_PATTERN)):
     return db.category_totals(month)
 
 
+@app.put("/expenses/{expense_id}", response_model=ExpenseOut)
+def edit_expense(expense_id: int, expense: ExpenseIn):
+    updated = db.update_expense(
+        expense_id,
+        expense.amount_paise,
+        expense.category.value,
+        expense.date,
+        expense.description,
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    return updated
+
+
 @app.delete("/expenses/{expense_id}", status_code=204)
 def remove_expense(expense_id: int):
     if not db.delete_expense(expense_id):
