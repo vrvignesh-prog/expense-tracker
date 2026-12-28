@@ -2,14 +2,19 @@ import csv
 import io
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 
 from . import db
 from .models import MONTH_PATTERN, CategoryTotal, ExpenseIn, ExpenseOut
 
 STATIC = Path(__file__).parent / "static"
+
+# SQLite integers are signed 64-bit; larger ids would raise OverflowError.
+ExpenseId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]
 
 
 @asynccontextmanager
@@ -45,7 +50,7 @@ def get_totals(month: str | None = Query(None, pattern=MONTH_PATTERN)):
 
 
 @app.put("/expenses/{expense_id}", response_model=ExpenseOut)
-def edit_expense(expense_id: int, expense: ExpenseIn):
+def edit_expense(expense_id: ExpenseId, expense: ExpenseIn):
     updated = db.update_expense(
         expense_id,
         expense.amount_paise,
@@ -73,7 +78,9 @@ def export_expenses(month: str | None = Query(None, pattern=MONTH_PATTERN)):
     writer.writerow(["date", "category", "amount", "description"])
     for e in db.list_expenses(month):
         rupees, paise = divmod(e["amount_paise"], 100)  # integer math, no floats
-        writer.writerow([e["date"], e["category"], f"{rupees}.{paise:02d}", csv_safe(e["description"])])
+        writer.writerow(
+            [e["date"], e["category"], f"{rupees}.{paise:02d}", csv_safe(e["description"])]
+        )
     filename = f"expenses-{month}.csv" if month else "expenses.csv"
     return Response(
         content="\ufeff" + buf.getvalue(),  # BOM so Excel reads UTF-8 (₹, Devanagari)
@@ -83,7 +90,7 @@ def export_expenses(month: str | None = Query(None, pattern=MONTH_PATTERN)):
 
 
 @app.delete("/expenses/{expense_id}", status_code=204)
-def remove_expense(expense_id: int):
+def remove_expense(expense_id: ExpenseId):
     if not db.delete_expense(expense_id):
         raise HTTPException(status_code=404, detail="Expense not found")
     return Response(status_code=204)

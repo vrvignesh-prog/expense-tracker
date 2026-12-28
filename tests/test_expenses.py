@@ -209,6 +209,15 @@ def test_edit_missing_expense_returns_404(client):
     assert r.status_code == 404
 
 
+def test_edit_oversized_id_returns_422(client):
+    r = client.put("/expenses/99999999999999999999", json=make())
+    assert r.status_code == 422
+
+
+def test_delete_oversized_id_returns_422(client):
+    assert client.delete("/expenses/99999999999999999999").status_code == 422
+
+
 def test_edit_missing_expense_with_invalid_body_returns_422(client):
     assert client.put("/expenses/999", json=make(amount_paise=0)).status_code == 422
 
@@ -236,7 +245,9 @@ def test_export_csv(client):
     import csv, io
 
     client.post("/expenses", json=make(amount_paise=12550, description='Dinner, "special" place'))
-    client.post("/expenses", json=make(amount_paise=5, category="Travel", date="2026-11-02", description=""))
+    client.post(
+        "/expenses", json=make(amount_paise=5, category="Travel", date="2026-11-02", description="")
+    )
     r = client.get("/expenses/export")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/csv")
@@ -271,7 +282,7 @@ def export_rows(r):
     import csv, io
 
     assert r.text.startswith(BOM)
-    return list(csv.reader(io.StringIO(r.text[len(BOM):])))
+    return list(csv.reader(io.StringIO(r.text[len(BOM) :])))
 
 
 def test_export_csv_row_order_newest_first_then_highest_id(client):
@@ -294,7 +305,9 @@ def test_export_csv_valid_month_with_no_rows_is_header_only(client):
     assert r.text == BOM + HEADER + "\r\n"
 
 
-@pytest.mark.parametrize("desc", ["=1+1", "+1", "-1", "@SUM(A1)", "\tx", '=HYPERLINK("http://x","y")'])
+@pytest.mark.parametrize(
+    "desc", ["=1+1", "+1", "-1", "@SUM(A1)", "\tx", '=HYPERLINK("http://x","y")']
+)
 def test_export_csv_neutralises_formulas(client, desc):
     client.post("/expenses", json=make(description=desc))
     assert export_rows(client.get("/expenses/export"))[1][3] == "'" + desc
