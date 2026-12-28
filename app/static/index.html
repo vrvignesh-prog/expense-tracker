@@ -53,6 +53,7 @@
 <div class="filter">
   <label>Month <input id="month" type="month"></label>
   <label><input id="all-months" type="checkbox"> All months</label>
+  <a id="download" href="/expenses/export" download>Download CSV</a>
 </div>
 
 <h2>Expenses</h2>
@@ -138,6 +139,7 @@ async function load() {
     fetch(`/expenses/totals${query}`).then((r) => r.json()),
   ]);
 
+  $("download").href = `/expenses/export${query}`;
   $("totals-heading").textContent =
     "Totals by category: " + (month ? monthLabel(month) : "all months");
 

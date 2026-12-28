@@ -18,7 +18,7 @@ MAX_AMOUNT_PAISE = 1_000_000_000  # 1 crore rupees
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATE_ERROR = "date must be a valid date in YYYY-MM-DD format"
 
-MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+MONTH_PATTERN = r"^[0-9]{4}-(0[1-9]|1[0-2])$"  # [0-9]: \d would accept non-ASCII digits
 
 
 class ExpenseIn(BaseModel):

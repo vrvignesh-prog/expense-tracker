@@ -230,3 +230,97 @@ def test_edit_rejects_unknown_category_and_keeps_original(client):
     created = client.post("/expenses", json=make()).json()
     assert client.put(f"/expenses/{created['id']}", json=make(category="Games")).status_code == 422
     assert client.get("/expenses").json() == [created]
+
+
+def test_export_csv(client):
+    import csv, io
+
+    client.post("/expenses", json=make(amount_paise=12550, description='Dinner, "special" place'))
+    client.post("/expenses", json=make(amount_paise=5, category="Travel", date="2026-11-02", description=""))
+    r = client.get("/expenses/export")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    assert "attachment" in r.headers["content-disposition"]
+    rows = export_rows(r)
+    assert rows[0] == ["date", "category", "amount", "description"]
+    assert ["2026-12-27", "Food", "125.50", 'Dinner, "special" place'] in rows
+    assert ["2026-11-02", "Travel", "0.05", ""] in rows
+    assert '"Dinner, ""special"" place"' in r.text  # properly quoted and escaped
+
+
+def test_export_csv_month_filter(client):
+    import csv, io
+
+    client.post("/expenses", json=make(date="2026-12-27"))
+    client.post("/expenses", json=make(date="2026-11-02", amount_paise=100))
+    r = client.get("/expenses/export?month=2026-11")
+    rows = export_rows(r)
+    assert len(rows) == 2 and rows[1][0] == "2026-11-02"
+    assert "expenses-2026-11.csv" in r.headers["content-disposition"]
+
+
+def test_export_csv_empty_has_header_only(client):
+    assert client.get("/expenses/export").text == BOM + HEADER + "\r\n"
+
+
+BOM = "\ufeff"
+HEADER = "date,category,amount,description"
+
+
+def export_rows(r):
+    import csv, io
+
+    assert r.text.startswith(BOM)
+    return list(csv.reader(io.StringIO(r.text[len(BOM):])))
+
+
+def test_export_csv_row_order_newest_first_then_highest_id(client):
+    client.post("/expenses", json=make(date="2026-12-01", description="old"))
+    client.post("/expenses", json=make(date="2026-12-20", description="same-day first"))
+    client.post("/expenses", json=make(date="2026-12-20", description="same-day second"))
+    rows = export_rows(client.get("/expenses/export"))
+    assert [r[3] for r in rows[1:]] == ["same-day second", "same-day first", "old"]
+
+
+def test_export_csv_filename_without_month(client):
+    r = client.get("/expenses/export")
+    assert 'filename="expenses.csv"' in r.headers["content-disposition"]
+
+
+def test_export_csv_valid_month_with_no_rows_is_header_only(client):
+    client.post("/expenses", json=make(date="2026-12-27"))
+    r = client.get("/expenses/export?month=2026-01")
+    assert r.status_code == 200
+    assert r.text == BOM + HEADER + "\r\n"
+
+
+@pytest.mark.parametrize("desc", ["=1+1", "+1", "-1", "@SUM(A1)", "\tx", '=HYPERLINK("http://x","y")'])
+def test_export_csv_neutralises_formulas(client, desc):
+    client.post("/expenses", json=make(description=desc))
+    assert export_rows(client.get("/expenses/export"))[1][3] == "'" + desc
+
+
+def test_export_csv_leaves_normal_descriptions_alone(client):
+    client.post("/expenses", json=make(description="a-b = c"))
+    assert export_rows(client.get("/expenses/export"))[1][3] == "a-b = c"
+
+
+def test_export_csv_has_utf8_bom_and_keeps_unicode_and_newlines(client):
+    desc = "चाय ₹20\nsecond line"
+    client.post("/expenses", json=make(description=desc))
+    r = client.get("/expenses/export")
+    assert r.content.startswith(b"\xef\xbb\xbf")
+    assert export_rows(r)[1][3] == desc
+
+
+@pytest.mark.parametrize(
+    "paise,shown", [(100, "1.00"), (99, "0.99"), (1, "0.01"), (1_000_000_000, "10000000.00")]
+)
+def test_export_csv_amount_formatting(client, paise, shown):
+    client.post("/expenses", json=make(amount_paise=paise))
+    assert export_rows(client.get("/expenses/export"))[1][2] == shown
+
+
+@pytest.mark.parametrize("bad", ["2026-13", "abc", "2026-1", "٢٠٢٦-12"])
+def test_export_csv_rejects_bad_month(client, bad):
+    assert client.get(f"/expenses/export?month={bad}").status_code == 422
