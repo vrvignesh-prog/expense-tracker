@@ -209,6 +209,24 @@ def test_edit_missing_expense_returns_404(client):
     assert r.status_code == 404
 
 
+MAX_ID = 2**63 - 1  # largest id SQLite can store
+
+
+@pytest.mark.parametrize("bad_id", [0, -1, MAX_ID + 1, 99999999999999999999])
+def test_edit_out_of_range_id_returns_422(client, bad_id):
+    assert client.put(f"/expenses/{bad_id}", json=make()).status_code == 422
+
+
+@pytest.mark.parametrize("bad_id", [0, -1, MAX_ID + 1, 99999999999999999999])
+def test_delete_out_of_range_id_returns_422(client, bad_id):
+    assert client.delete(f"/expenses/{bad_id}").status_code == 422
+
+
+def test_edit_and_delete_largest_valid_id_return_404_not_500(client):
+    assert client.put(f"/expenses/{MAX_ID}", json=make()).status_code == 404
+    assert client.delete(f"/expenses/{MAX_ID}").status_code == 404
+
+
 def test_edit_missing_expense_with_invalid_body_returns_422(client):
     assert client.put("/expenses/999", json=make(amount_paise=0)).status_code == 422
 
@@ -236,7 +254,9 @@ def test_export_csv(client):
     import csv, io
 
     client.post("/expenses", json=make(amount_paise=12550, description='Dinner, "special" place'))
-    client.post("/expenses", json=make(amount_paise=5, category="Travel", date="2026-11-02", description=""))
+    client.post(
+        "/expenses", json=make(amount_paise=5, category="Travel", date="2026-11-02", description="")
+    )
     r = client.get("/expenses/export")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/csv")
@@ -271,7 +291,7 @@ def export_rows(r):
     import csv, io
 
     assert r.text.startswith(BOM)
-    return list(csv.reader(io.StringIO(r.text[len(BOM):])))
+    return list(csv.reader(io.StringIO(r.text[len(BOM) :])))
 
 
 def test_export_csv_row_order_newest_first_then_highest_id(client):
@@ -294,7 +314,9 @@ def test_export_csv_valid_month_with_no_rows_is_header_only(client):
     assert r.text == BOM + HEADER + "\r\n"
 
 
-@pytest.mark.parametrize("desc", ["=1+1", "+1", "-1", "@SUM(A1)", "\tx", '=HYPERLINK("http://x","y")'])
+@pytest.mark.parametrize(
+    "desc", ["=1+1", "+1", "-1", "@SUM(A1)", "\tx", '=HYPERLINK("http://x","y")']
+)
 def test_export_csv_neutralises_formulas(client, desc):
     client.post("/expenses", json=make(description=desc))
     assert export_rows(client.get("/expenses/export"))[1][3] == "'" + desc
