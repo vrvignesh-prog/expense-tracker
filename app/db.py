@@ -67,6 +67,26 @@ def list_expenses(month: str | None = None) -> list[dict]:
         conn.close()
 
 
+def update_expense(
+    expense_id: int, amount_paise: int, category: str, date: str, description: str
+) -> dict | None:
+    """Replace all fields of an expense. Returns the new row, or None if it does not exist."""
+    conn = connect()
+    try:
+        cur = conn.execute(
+            "UPDATE expenses SET amount_paise = ?, category = ?, date = ?, description = ? "
+            "WHERE id = ?",
+            (amount_paise, category, date, description, expense_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return None
+        row = conn.execute("SELECT * FROM expenses WHERE id = ?", (expense_id,)).fetchone()
+        return dict(row)
+    finally:
+        conn.close()
+
+
 def delete_expense(expense_id: int) -> bool:
     conn = connect()
     try:

@@ -9,7 +9,8 @@
   h1 { font-size: 1.4rem; }
   form { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; margin-bottom: 1rem; }
   form label { display: flex; flex-direction: column; font-size: .85rem; gap: .2rem; }
-  form .wide { grid-column: span 2; }
+  form .actions { grid-column: span 2; display: flex; gap: .6rem; }
+  form .actions button:first-child { flex: 1; }
   input, select, button { font: inherit; padding: .4rem; }
   #error { color: #b00020; min-height: 1.2rem; margin-bottom: 1rem; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 1.5rem; }
@@ -42,7 +43,10 @@
   <label>Description
     <input id="description" type="text" maxlength="200">
   </label>
-  <button class="wide" type="submit">Add expense</button>
+  <div class="actions">
+    <button id="submit" type="submit">Add expense</button>
+    <button id="cancel" type="button" hidden>Cancel</button>
+  </div>
 </form>
 <div id="error" role="alert"></div>
 
@@ -63,6 +67,34 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+
+// Id of the expense being edited, or null when the form adds a new one.
+let editingId = null;
+
+function paiseToRupees(paise) {
+  return `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, "0")}`;
+}
+
+function startEdit(e) {
+  editingId = e.id;
+  $("amount").value = paiseToRupees(e.amount_paise);
+  $("category").value = e.category;
+  $("date").value = e.date;
+  $("description").value = e.description;
+  $("submit").textContent = "Save changes";
+  $("cancel").hidden = false;
+  showError("");
+  $("amount").focus();
+}
+
+function stopEdit() {
+  editingId = null;
+  $("amount").value = "";
+  $("description").value = "";
+  $("date").value = new Date().toLocaleDateString("en-CA");
+  $("submit").textContent = "Add expense";
+  $("cancel").hidden = true;
+}
 
 // Money is integer paise everywhere except the display.
 function formatRupees(paise) {
@@ -128,10 +160,17 @@ async function load() {
     const amt = tr.insertCell();
     amt.className = "amt";
     amt.textContent = formatRupees(e.amount_paise);
+    const edit = document.createElement("button");
+    edit.textContent = "Edit";
+    edit.onclick = () => startEdit(e);
     const del = document.createElement("button");
     del.textContent = "Delete";
-    del.onclick = async () => { await fetch(`/expenses/${e.id}`, { method: "DELETE" }); load(); };
-    tr.insertCell().appendChild(del);
+    del.onclick = async () => {
+      await fetch(`/expenses/${e.id}`, { method: "DELETE" });
+      if (editingId === e.id) stopEdit();
+      load();
+    };
+    tr.insertCell().append(edit, " ", del);
   }
 
   const box = $("totals");
@@ -151,8 +190,8 @@ $("form").addEventListener("submit", async (ev) => {
   showError("");
   const paise = rupeesToPaise($("amount").value);
   if (paise === null) { showError("Enter the amount in rupees, with up to 2 decimals."); return; }
-  const res = await fetch("/expenses", {
-    method: "POST",
+  const res = await fetch(editingId === null ? "/expenses" : `/expenses/${editingId}`, {
+    method: editingId === null ? "POST" : "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       amount_paise: paise,
@@ -162,10 +201,12 @@ $("form").addEventListener("submit", async (ev) => {
     }),
   });
   if (!res.ok) { showError(errorText(await res.json().catch(() => null))); return; }
-  $("amount").value = "";
-  $("description").value = "";
+  if (editingId !== null) stopEdit();
+  else { $("amount").value = ""; $("description").value = ""; }
   load();
 });
+
+$("cancel").addEventListener("click", () => { stopEdit(); showError(""); });
 
 $("date").value = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
 $("month").value = $("date").value.slice(0, 7); // default filter: the current month

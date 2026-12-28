@@ -44,6 +44,20 @@ def get_totals(month: str | None = Query(None, pattern=MONTH_PATTERN)):
     return db.category_totals(month)
 
 
+@app.put("/expenses/{expense_id}", response_model=ExpenseOut)
+def edit_expense(expense_id: int, expense: ExpenseIn):
+    updated = db.update_expense(
+        expense_id,
+        expense.amount_paise,
+        expense.category.value,
+        expense.date,
+        expense.description,
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    return updated
+
+
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
