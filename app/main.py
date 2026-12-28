@@ -1,3 +1,5 @@
+import csv
+import io
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -40,6 +42,22 @@ def get_expenses(month: str | None = Query(None, pattern=MONTH_PATTERN)):
 @app.get("/expenses/totals", response_model=list[CategoryTotal])
 def get_totals(month: str | None = Query(None, pattern=MONTH_PATTERN)):
     return db.category_totals(month)
+
+
+@app.get("/expenses/export")
+def export_expenses(month: str | None = Query(None, pattern=MONTH_PATTERN)):
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(["date", "category", "amount", "description"])
+    for e in db.list_expenses(month):
+        rupees, paise = divmod(e["amount_paise"], 100)  # integer math, no floats
+        writer.writerow([e["date"], e["category"], f"{rupees}.{paise:02d}", e["description"]])
+    filename = f"expenses-{month}.csv" if month else "expenses.csv"
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.delete("/expenses/{expense_id}", status_code=204)

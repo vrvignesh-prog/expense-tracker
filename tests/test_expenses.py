@@ -184,3 +184,39 @@ def test_no_month_returns_all_months(client):
 @pytest.mark.parametrize("path", ["/expenses", "/expenses/totals"])
 def test_rejects_invalid_month(client, path, bad):
     assert client.get(path, params={"month": bad}).status_code == 422
+
+
+def test_export_csv(client):
+    import csv, io
+
+    client.post("/expenses", json=make(amount_paise=12550, description='Dinner, "special" place'))
+    client.post("/expenses", json=make(amount_paise=5, category="Travel", date="2026-11-02", description=""))
+    r = client.get("/expenses/export")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    assert "attachment" in r.headers["content-disposition"]
+    rows = list(csv.reader(io.StringIO(r.text)))
+    assert rows[0] == ["date", "category", "amount", "description"]
+    assert ["2026-12-27", "Food", "125.50", 'Dinner, "special" place'] in rows
+    assert ["2026-11-02", "Travel", "0.05", ""] in rows
+    assert '"Dinner, ""special"" place"' in r.text  # properly quoted and escaped
+
+
+def test_export_csv_month_filter(client):
+    import csv, io
+
+    client.post("/expenses", json=make(date="2026-12-27"))
+    client.post("/expenses", json=make(date="2026-11-02", amount_paise=100))
+    r = client.get("/expenses/export?month=2026-11")
+    rows = list(csv.reader(io.StringIO(r.text)))
+    assert len(rows) == 2 and rows[1][0] == "2026-11-02"
+    assert "expenses-2026-11.csv" in r.headers["content-disposition"]
+
+
+def test_export_csv_empty_has_header_only(client):
+    assert client.get("/expenses/export").text.strip() == "date,category,amount,description"
+
+
+@pytest.mark.parametrize("bad", ["2026-13", "abc", "2026-1"])
+def test_export_csv_rejects_bad_month(client, bad):
+    assert client.get(f"/expenses/export?month={bad}").status_code == 422
