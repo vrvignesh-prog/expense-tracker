@@ -3,6 +3,7 @@ import sqlite3
 import pytest
 
 from app import db
+from app.models import MONTH_ERROR
 from tests.conftest import make
 
 
@@ -190,9 +191,7 @@ def test_rejects_invalid_month(client, path, bad):
 def test_invalid_month_error_is_clear(client, path):
     r = client.get(path, params={"month": "2026-13"})
     assert r.status_code == 422
-    detail = r.json()["detail"]
-    assert "YYYY-MM" in str(detail)
-    assert "[0-9]" not in str(detail)  # no raw regex
+    assert r.json()["detail"] == MONTH_ERROR
 
 
 def test_edit_expense_replaces_all_fields(client):

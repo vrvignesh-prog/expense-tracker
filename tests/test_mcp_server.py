@@ -3,6 +3,7 @@ import asyncio
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
+from app.models import MONTH_ERROR
 from mcp_server.server import category_totals, list_expenses, server
 from tests.conftest import make
 
@@ -39,8 +40,9 @@ def test_list_expenses_empty_database(client):
     "bad", ["Dec", "2026-13", "2026-00", "2026-1", "12-2026", "2026-12-01", ""]
 )
 def test_list_expenses_rejects_invalid_month(client, bad):
-    with pytest.raises(ToolError, match="YYYY-MM"):
+    with pytest.raises(ToolError) as exc:
         list_expenses(bad)
+    assert str(exc.value) == MONTH_ERROR
 
 
 def test_category_totals_sums_paise_per_category(client):
@@ -76,8 +78,9 @@ def test_category_totals_rejects_invalid_month(client, bad):
 
 @pytest.mark.parametrize("bad", ["２０２６-12", "٢٠٢٦-12"])
 def test_month_rejects_non_ascii_digits(client, bad):
-    with pytest.raises(ToolError, match="YYYY-MM"):
+    with pytest.raises(ToolError) as exc:
         list_expenses(bad)
+    assert str(exc.value) == MONTH_ERROR
     with pytest.raises(ToolError, match="YYYY-MM"):
         category_totals(bad)
 

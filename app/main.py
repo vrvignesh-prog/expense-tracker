@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 
@@ -17,11 +17,15 @@ STATIC = Path(__file__).parent / "static"
 ExpenseId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]
 
 
-def month_param(month: str | None = None) -> str | None:
+def month_param(
+    month: Annotated[
+        str | None, Query(description="Month in YYYY-MM format (01-12), e.g. 2026-12")
+    ] = None,
+) -> str | None:
     try:
         return check_month(month)
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=422, detail=str(e)) from e
 
 
 MonthQuery = Annotated[str | None, Depends(month_param)]

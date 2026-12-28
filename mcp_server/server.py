@@ -7,7 +7,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from app import db
-from app.models import check_month as validate_month
+from app.models import check_month
 
 server = MCPServer(
     "expenses",
@@ -16,25 +16,23 @@ server = MCPServer(
 )
 
 
-def check_month(month: str | None) -> None:
+def validated_month(month: str | None) -> str | None:
     try:
-        validate_month(month)
+        return check_month(month)
     except ValueError as e:
-        raise ToolError(str(e))
+        raise ToolError(str(e)) from e
 
 
 @server.tool()
 def list_expenses(month: str | None = None) -> list[dict]:
     """List expenses, newest first. Optional month in YYYY-MM format."""
-    check_month(month)
-    return db.list_expenses(month)
+    return db.list_expenses(validated_month(month))
 
 
 @server.tool()
 def category_totals(month: str | None = None) -> list[dict]:
     """Total in paise for each category. Optional month in YYYY-MM format."""
-    check_month(month)
-    return db.category_totals(month)
+    return db.category_totals(validated_month(month))
 
 
 if __name__ == "__main__":
