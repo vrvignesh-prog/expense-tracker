@@ -59,6 +59,7 @@
 <div class="filter">
   <label>Month <input id="month" type="month"></label>
   <label><input id="all-months" type="checkbox"> All months</label>
+  <label>Search <input id="search" type="search" maxlength="200" placeholder="description"></label>
   <a id="download" href="/expenses/export" download>Download CSV</a>
 </div>
 
@@ -140,9 +141,13 @@ function monthLabel(month) {
 async function load() {
   const month = selectedMonth();
   const query = month ? `?month=${encodeURIComponent(month)}` : "";
+  const search = $("search").value;
+  const listQuery = search
+    ? `${query ? query + "&" : "?"}q=${encodeURIComponent(search)}`
+    : query;
   // Budgets are monthly, so they are only loaded when one month is selected.
   const [expenses, totals, budgets] = await Promise.all([
-    fetch(`/expenses${query}`).then((r) => r.json()),
+    fetch(`/expenses${listQuery}`).then((r) => r.json()),
     fetch(`/expenses/totals${query}`).then((r) => r.json()),
     month
       ? fetch(`/budgets${query}`).then((r) => (r.ok ? r.json() : []))
@@ -162,7 +167,9 @@ async function load() {
     const td = tr.insertCell();
     td.colSpan = 5;
     td.className = "empty";
-    td.textContent = month ? "No expenses in this month." : "No expenses yet.";
+    td.textContent = search
+      ? "No expenses match your search."
+      : month ? "No expenses in this month." : "No expenses yet.";
   }
   for (const e of expenses) {
     const tr = rows.insertRow();
@@ -269,6 +276,7 @@ $("date").value = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local
 $("month").value = $("date").value.slice(0, 7); // default filter: the current month
 
 $("month").addEventListener("change", load);
+$("search").addEventListener("input", load);
 $("all-months").addEventListener("change", () => {
   $("month").disabled = $("all-months").checked;
   load();

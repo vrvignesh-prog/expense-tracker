@@ -57,8 +57,13 @@ def insert_expense(amount_paise: int, category: str, date: str, description: str
         conn.close()
 
 
-def list_expenses(month: str | None = None) -> list[dict]:
-    """All expenses, or only those in month (YYYY-MM) when given."""
+def list_expenses(month: str | None = None, q: str | None = None) -> list[dict]:
+    """All expenses, or only those in month (YYYY-MM) when given.
+
+    q keeps expenses whose description contains it, ignoring case. It is plain text:
+    % and _ have no special meaning. Matching is done here, not with SQL LIKE, so that
+    case folding works for non-ASCII text too.
+    """
     conn = connect()
     try:
         if month is None:
@@ -68,7 +73,11 @@ def list_expenses(month: str | None = None) -> list[dict]:
                 "SELECT * FROM expenses WHERE substr(date, 1, 7) = ? ORDER BY date DESC, id DESC",
                 (month,),
             ).fetchall()
-        return [dict(r) for r in rows]
+        result = [dict(r) for r in rows]
+        if q:
+            needle = q.casefold()
+            result = [e for e in result if needle in e["description"].casefold()]
+        return result
     finally:
         conn.close()
 

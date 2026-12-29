@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 
 from . import db
 from .models import (
+    MAX_QUERY_LENGTH,
     BudgetIn,
     BudgetOut,
     BudgetStatus,
@@ -62,8 +63,17 @@ def create_expense(expense: ExpenseIn):
 
 
 @app.get("/expenses", response_model=list[ExpenseOut])
-def get_expenses(month: MonthQuery):
-    return db.list_expenses(month)
+def get_expenses(
+    month: MonthQuery,
+    q: Annotated[
+        str | None,
+        Query(
+            max_length=MAX_QUERY_LENGTH,
+            description="Find expenses whose description contains this text, ignoring case",
+        ),
+    ] = None,
+):
+    return db.list_expenses(month, q)
 
 
 # Declared before /expenses/{id} so "totals" is not parsed as an id.
