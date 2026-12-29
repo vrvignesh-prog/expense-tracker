@@ -5,22 +5,23 @@ import sqlite3
 
 DEFAULT_DB = "expenses.db"
 
-SCHEMA = """
+CATEGORIES = ["Food", "Travel", "Bills", "Shopping", "Other"]
+_CATEGORY_LIST = ",".join(f"'{c}'" for c in CATEGORIES)  # constants only, no user input
+
+SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS expenses (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
-  category     TEXT    NOT NULL CHECK (category IN ('Food','Travel','Bills','Shopping','Other')),
+  category     TEXT    NOT NULL CHECK (category IN ({_CATEGORY_LIST})),
   date         TEXT    NOT NULL,
   description  TEXT    NOT NULL DEFAULT ''
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS budgets (
-  category     TEXT    PRIMARY KEY CHECK (category IN ('Food','Travel','Bills','Shopping','Other')),
+  category     TEXT    PRIMARY KEY CHECK (category IN ({_CATEGORY_LIST})),
   amount_paise INTEGER NOT NULL CHECK (amount_paise > 0)
 ) STRICT;
 """
-
-CATEGORIES = ["Food", "Travel", "Bills", "Shopping", "Other"]
 
 
 def db_path() -> str:

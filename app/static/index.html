@@ -144,7 +144,9 @@ async function load() {
   const [expenses, totals, budgets] = await Promise.all([
     fetch(`/expenses${query}`).then((r) => r.json()),
     fetch(`/expenses/totals${query}`).then((r) => r.json()),
-    month ? fetch(`/budgets${query}`).then((r) => r.json()) : Promise.resolve([]),
+    month
+      ? fetch(`/budgets${query}`).then((r) => (r.ok ? r.json() : []))
+      : Promise.resolve([]),
   ]);
   const budgetOf = {};
   for (const b of budgets) budgetOf[b.category] = b;
