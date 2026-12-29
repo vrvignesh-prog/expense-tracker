@@ -19,6 +19,12 @@
   .totals { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; }
   .totals div { border: 1px solid #ddd; border-radius: 6px; padding: .5rem; }
   .totals strong { display: block; }
+  .totals div.over { border-color: #b00020; background: #fdecee; }
+  .totals .budget { font-size: .85rem; color: #555; }
+  .totals .over-flag { color: #b00020; font-weight: bold; font-size: .85rem; }
+  .totals .budget-edit { display: flex; gap: .3rem; margin-top: .3rem; }
+  .totals .budget-edit input { width: 100%; min-width: 0; padding: .2rem; }
+  .totals .budget-edit button { padding: .2rem .4rem; }
   .empty { color: #777; }
   .filter { display: flex; gap: 1rem; align-items: center; margin-bottom: .5rem; }
   .filter label { display: flex; flex-direction: row; align-items: center; gap: .4rem; font-size: .85rem; }
@@ -134,10 +140,16 @@ function monthLabel(month) {
 async function load() {
   const month = selectedMonth();
   const query = month ? `?month=${encodeURIComponent(month)}` : "";
-  const [expenses, totals] = await Promise.all([
+  // Budgets are monthly, so they are only loaded when one month is selected.
+  const [expenses, totals, budgets] = await Promise.all([
     fetch(`/expenses${query}`).then((r) => r.json()),
     fetch(`/expenses/totals${query}`).then((r) => r.json()),
+    month
+      ? fetch(`/budgets${query}`).then((r) => (r.ok ? r.json() : []))
+      : Promise.resolve([]),
   ]);
+  const budgetOf = {};
+  for (const b of budgets) budgetOf[b.category] = b;
 
   $("download").href = `/expenses/export${query}`;
   $("totals-heading").textContent =
@@ -181,8 +193,53 @@ async function load() {
     const s = document.createElement("strong");
     s.textContent = formatRupees(t.total_paise);
     d.appendChild(s);
+    const b = budgetOf[t.category];
+    if (month && b) {
+      const line = document.createElement("div");
+      line.className = "budget";
+      line.textContent = b.budget_paise === null
+        ? "No budget"
+        : `Budget ${formatRupees(b.budget_paise)}`;
+      d.appendChild(line);
+      if (b.remaining_paise !== null && b.remaining_paise < 0) {
+        d.classList.add("over");
+        const flag = document.createElement("span");
+        flag.className = "over-flag";
+        flag.textContent = `Over budget by ${formatRupees(-b.remaining_paise)}`;
+        d.appendChild(flag);
+      }
+      d.appendChild(budgetEditor(t.category, b.budget_paise));
+    }
     box.appendChild(d);
   }
+}
+
+function budgetEditor(category, budgetPaise) {
+  const wrap = document.createElement("div");
+  wrap.className = "budget-edit";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.inputMode = "decimal";
+  input.placeholder = "₹ budget";
+  input.setAttribute("aria-label", `Monthly budget for ${category} in rupees`);
+  if (budgetPaise !== null) input.value = paiseToRupees(budgetPaise);
+  const save = document.createElement("button");
+  save.type = "button";
+  save.textContent = "Set";
+  save.onclick = async () => {
+    showError("");
+    const paise = rupeesToPaise(input.value);
+    if (paise === null) { showError("Enter the budget in rupees, with up to 2 decimals."); return; }
+    const res = await fetch(`/budgets/${encodeURIComponent(category)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ budget_paise: paise }),
+    });
+    if (!res.ok) { showError(errorText(await res.json().catch(() => null))); return; }
+    load();
+  };
+  wrap.append(input, save);
+  return wrap;
 }
 
 $("form").addEventListener("submit", async (ev) => {

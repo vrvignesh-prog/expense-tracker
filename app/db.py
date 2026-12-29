@@ -5,17 +5,23 @@ import sqlite3
 
 DEFAULT_DB = "expenses.db"
 
-SCHEMA = """
+CATEGORIES = ["Food", "Travel", "Bills", "Shopping", "Other"]
+_CATEGORY_LIST = ",".join(f"'{c}'" for c in CATEGORIES)  # constants only, no user input
+
+SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS expenses (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
-  category     TEXT    NOT NULL CHECK (category IN ('Food','Travel','Bills','Shopping','Other')),
+  category     TEXT    NOT NULL CHECK (category IN ({_CATEGORY_LIST})),
   date         TEXT    NOT NULL,
   description  TEXT    NOT NULL DEFAULT ''
 ) STRICT;
-"""
 
-CATEGORIES = ["Food", "Travel", "Bills", "Shopping", "Other"]
+CREATE TABLE IF NOT EXISTS budgets (
+  category     TEXT    PRIMARY KEY CHECK (category IN ({_CATEGORY_LIST})),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0)
+) STRICT;
+"""
 
 
 def db_path() -> str:
@@ -118,3 +124,40 @@ def category_totals(month: str | None = None) -> list[dict]:
         return [{"category": c, "total_paise": sums.get(c, 0)} for c in CATEGORIES]
     finally:
         conn.close()
+
+
+def set_budget(category: str, amount_paise: int) -> dict:
+    """Create or replace the monthly budget of a category."""
+    conn = connect()
+    try:
+        conn.execute(
+            "INSERT INTO budgets (category, amount_paise) VALUES (?, ?) "
+            "ON CONFLICT(category) DO UPDATE SET amount_paise = excluded.amount_paise",
+            (category, amount_paise),
+        )
+        conn.commit()
+        return {"category": category, "budget_paise": amount_paise}
+    finally:
+        conn.close()
+
+
+def budget_status(month: str) -> list[dict]:
+    """Budget, spent and remaining for all five categories in month (YYYY-MM)."""
+    conn = connect()
+    try:
+        budgets = {
+            r["category"]: r["amount_paise"]
+            for r in conn.execute("SELECT category, amount_paise FROM budgets").fetchall()
+        }
+    finally:
+        conn.close()
+    spent = {t["category"]: t["total_paise"] for t in category_totals(month)}
+    return [
+        {
+            "category": c,
+            "budget_paise": budgets.get(c),
+            "spent_paise": spent[c],
+            "remaining_paise": budgets[c] - spent[c] if c in budgets else None,
+        }
+        for c in CATEGORIES
+    ]
