@@ -29,6 +29,9 @@ def check_month(month: str | None) -> str | None:
     return month
 
 
+MAX_QUERY_LENGTH = 200  # longest accepted search text for GET /expenses?q=
+
+
 class ExpenseIn(BaseModel):
     amount_paise: StrictInt = Field(gt=0, le=MAX_AMOUNT_PAISE)
     category: Category

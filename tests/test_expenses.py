@@ -354,3 +354,63 @@ def test_export_csv_amount_formatting(client, paise, shown):
 @pytest.mark.parametrize("bad", ["2026-13", "abc", "2026-1", "٢٠٢٦-12"])
 def test_export_csv_rejects_bad_month(client, bad):
     assert client.get(f"/expenses/export?month={bad}").status_code == 422
+
+
+def _descriptions(client, **params):
+    r = client.get("/expenses", params=params)
+    assert r.status_code == 200
+    return {e["description"] for e in r.json()}
+
+
+def test_search_ignores_case_and_matches_part_of_description(client):
+    client.post("/expenses", json=make(description="Lunch at CAFE"))
+    client.post("/expenses", json=make(description="Taxi"))
+    assert _descriptions(client, q="cafe") == {"Lunch at CAFE"}
+    assert _descriptions(client, q="LUNCH AT") == {"Lunch at CAFE"}
+    assert _descriptions(client, q="nothing") == set()
+
+
+def test_search_ignores_case_for_non_ascii_text(client):
+    client.post("/expenses", json=make(description="Café ÉCLAIR"))
+    assert _descriptions(client, q="éclair") == {"Café ÉCLAIR"}
+
+
+@pytest.mark.parametrize("q", ["%", "_", "50%", "a_c"])
+def test_search_treats_percent_and_underscore_as_text(client, q):
+    client.post("/expenses", json=make(description="50% off"))
+    client.post("/expenses", json=make(description="a_c"))
+    client.post("/expenses", json=make(description="abc"))
+    expected = {d for d in ("50% off", "a_c", "abc") if q in d}
+    assert _descriptions(client, q=q) == expected
+
+
+def test_search_with_quote_is_safe(client):
+    client.post("/expenses", json=make(description="it's"))
+    assert _descriptions(client, q="'; DROP TABLE expenses; --") == set()
+    assert _descriptions(client, q="it's") == {"it's"}
+
+
+def test_search_empty_q_returns_everything(client):
+    client.post("/expenses", json=make(description="a"))
+    client.post("/expenses", json=make(description="b"))
+    assert _descriptions(client, q="") == {"a", "b"}
+
+
+def test_search_combines_with_month(client):
+    client.post("/expenses", json=make(date="2026-12-05", description="Coffee"))
+    client.post("/expenses", json=make(date="2026-11-05", description="coffee beans"))
+    client.post("/expenses", json=make(date="2026-12-06", description="Rent"))
+    assert _descriptions(client, q="COFFEE", month="2026-12") == {"Coffee"}
+    assert _descriptions(client, q="coffee", month="2026-11") == {"coffee beans"}
+    assert _descriptions(client, q="rent", month="2026-11") == set()
+
+
+def test_search_length_limit(client):
+    assert client.get("/expenses", params={"q": "a" * 200}).status_code == 200
+    assert client.get("/expenses", params={"q": "a" * 201}).status_code == 422
+
+
+def test_search_still_validates_month(client):
+    r = client.get("/expenses", params={"q": "x", "month": "2026-13"})
+    assert r.status_code == 422
+    assert MONTH_ERROR in r.text
