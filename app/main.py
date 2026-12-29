@@ -9,7 +9,16 @@ from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 
 from . import db
-from .models import CategoryTotal, ExpenseIn, ExpenseOut, check_month
+from .models import (
+    BudgetIn,
+    BudgetOut,
+    BudgetStatus,
+    Category,
+    CategoryTotal,
+    ExpenseIn,
+    ExpenseOut,
+    check_month,
+)
 
 STATIC = Path(__file__).parent / "static"
 
@@ -108,3 +117,17 @@ def remove_expense(expense_id: ExpenseId):
     if not db.delete_expense(expense_id):
         raise HTTPException(status_code=404, detail="Expense not found")
     return Response(status_code=204)
+
+
+@app.put("/budgets/{category}", response_model=BudgetOut)
+def put_budget(category: Category, budget: BudgetIn):
+    return db.set_budget(category.value, budget.budget_paise)
+
+
+@app.get("/budgets", response_model=list[BudgetStatus])
+def get_budgets(month: Annotated[str, Query(description="Month in YYYY-MM format")]):
+    try:
+        check_month(month)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    return db.budget_status(month)

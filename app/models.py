@@ -58,3 +58,19 @@ class ExpenseOut(BaseModel):
 class CategoryTotal(BaseModel):
     category: Category
     total_paise: int
+
+
+class BudgetIn(BaseModel):
+    budget_paise: StrictInt = Field(gt=0, le=MAX_AMOUNT_PAISE)
+
+
+class BudgetOut(BaseModel):
+    category: Category
+    budget_paise: int
+
+
+class BudgetStatus(BaseModel):
+    category: Category
+    budget_paise: int | None  # None: no budget set for this category
+    spent_paise: int
+    remaining_paise: int | None  # negative when over budget; None when there is no budget
