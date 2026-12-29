@@ -115,6 +115,29 @@ EXPENSES_DB=demo.db .venv/bin/python -m mcp_server.server
 
 It speaks MCP over stdio, so it waits for a client and does not print a web address.
 
+## Text to expense
+
+`ai/parse_expense.py` turns one short text, such as "Lunch 250", into one expense. It sends the text to Claude (the `claude` command must be installed and signed in) with the rules in `ai/prompt.md`, then checks the answer with the same `ExpenseIn` model that the API uses. It returns nothing when the text is not exactly one expense.
+
+Run it:
+
+```sh
+.venv/bin/python -m ai.parse_expense "Lunch 250"
+```
+
+### Evals
+
+`evals/cases.jsonl` holds test texts with the expected result. `evals/run.py` runs each case, grades it with code and prints a score. It uses a fixed date (2026-12-29) so that words like "yesterday" always have the same answer. Pass a number to repeat every case, for example `3`.
+
+```sh
+.venv/bin/python -m evals.run
+.venv/bin/python -m evals.run 3
+```
+
+Each run writes a record to `evals/results/`. That folder is not committed. The tests in `tests/test_ai.py` use a fake instead of Claude, so they never call it.
+
+Scores so far: the first run scored 69% (9 of 13 cases pass), and the latest run also scored 69% (27 of 39 checks, 3 runs per case). Both fail the same four cases: a date without a year, a text with no amount, a text with two expenses and an instruction hidden in the text.
+
 ## Contributing and pull requests
 
 The rules for this repository are in `CLAUDE.md`. In short:
@@ -176,6 +199,8 @@ app/
 mcp_server/
   server.py        Read-only MCP server
   skills/          The monthly-report skill
+ai/                Text to expense tool and its prompt
+evals/             Eval cases and runner
 tests/             pytest tests
 .claude/           Claude Code settings, hooks, agents and skills
 CLAUDE.md          Rules for working on this repository
